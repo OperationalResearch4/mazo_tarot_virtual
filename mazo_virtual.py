@@ -6,66 +6,94 @@ import streamlit as st
 CARPETA_CARTAS = "cartas"
 PROBABILIDAD_INVERSA = 0.35  # 35% de probabilidad de salir al revés
 
-# Configuración de la página web
 st.set_page_config(page_title="Mazo de Tarot", page_icon="🔮", layout="wide")
-
 st.title("🔮 Mazo de Tarot Virtual")
 
-# Verifica que exista la carpeta de cartas
+# Verifica la carpeta de cartas
 if not os.path.exists(CARPETA_CARTAS):
-  st.error(
-      f"No se encontró la carpeta '{CARPETA_CARTAS}'. Créala junto a este"
-      " archivo."
-  )
+  st.error(f"No se encontró la carpeta '{CARPETA_CARTAS}'.")
   st.stop()
 
-archivos = [
+archivos_cartas = [
     f
     for f in os.listdir(CARPETA_CARTAS)
     if f.lower().endswith((".png", ".jpg", ".jpeg"))
 ]
 
-if not archivos:
-  st.warning(f"La carpeta '{CARPETA_CARTAS}' está vacía. Agrega imágenes.")
+if not archivos_cartas:
+  st.warning(f"La carpeta '{CARPETA_CARTAS}' está vacía.")
   st.stop()
 
-# Controles principales
-col_input, col_boton = st.columns(2)
+# --- MEMORIA DEL MAZO (evita repeticiones entre tiradas) ---
+if "mazo_restante" not in st.session_state:
+  st.session_state.mazo_restante = archivos_cartas.copy()
+  random.shuffle(st.session_state.mazo_restante)
+
+if "mesa" not in st.session_state:
+  st.session_state.mesa = []
+
+# Barra de estado del mazo
+st.caption(
+    f"🃏 Cartas disponibles en el mazo: **{len(st.session_state.mazo_restante)}**"
+    f" de {len(archivos_cartas)} | Cartas en la mesa:"
+    f" **{len(st.session_state.mesa)}**"
+)
+
+# Controles principales del mazo
+col_input, col_sacar, col_barajar = st.columns(3)
+disponibles = len(st.session_state.mazo_restante)
 
 with col_input:
   cantidad = st.number_input(
-      "¿Cuántas cartas quieres sacar?",
+      "¿Cuántas cartas sacar?",
       min_value=1,
-      max_value=len(archivos),
-      value=min(3, len(archivos)),
+      max_value=max(1, disponibles),
+      value=min(3, max(1, disponibles)),
       step=1,
+      disabled=(disponibles == 0),
   )
 
-with col_boton:
+with col_sacar:
   st.write("")
   st.write("")
-  lanzar = st.button(
-      "✨ Sacar Cartas", type="primary", use_container_width=True
+  sacar = st.button(
+      "✨ Sacar del Mazo",
+      type="primary",
+      use_container_width=True,
+      disabled=(disponibles == 0),
   )
 
-# Lógica al presionar el botón
-if lanzar:
+with col_barajar:
+  st.write("")
+  st.write("")
+  barajar = st.button("🔄 Barajar Mazo", use_container_width=True)
+
+# Acción: Barajar todo de nuevo
+if barajar:
+  st.session_state.mazo_restante = archivos_cartas.copy()
+  random.shuffle(st.session_state.mazo_restante)
+  st.session_state.mesa = []
+  st.rerun()
+
+# Acción: Sacar cartas sin devolverlas al mazo
+if sacar and disponibles > 0:
+  for _ in range(cantidad):
+    carta = st.session_state.mazo_restante.pop(0)
+    es_inversa = random.random() < PROBABILIDAD_INVERSA
+    st.session_state.mesa.append((carta, es_inversa))
+  st.rerun()
+
+# Mostrar todas las cartas acumuladas en la mesa
+if st.session_state.mesa:
   st.divider()
-
-  # 1. Sin repeticiones
-  cartas_elegidas = random.sample(archivos, cantidad)
-
-  # Muestra las cartas en filas de 5 columnas
   columnas_por_fila = 5
+  total_mesa = len(st.session_state.mesa)
 
-  for i in range(0, cantidad, columnas_por_fila):
+  for i in range(0, total_mesa, columnas_por_fila):
     cols = st.columns(columnas_por_fila)
-    bloque_cartas = cartas_elegidas[i : i + columnas_por_fila]
+    bloque = st.session_state.mesa[i : i + columnas_por_fila]
 
-    for idx, archivo in enumerate(bloque_cartas):
-      # 2. 35% de probabilidad de salir inversa
-      es_inversa = random.random() < PROBABILIDAD_INVERSA
-
+    for idx, (archivo, es_inversa) in enumerate(bloque):
       ruta = os.path.join(CARPETA_CARTAS, archivo)
       img = Image.open(ruta)
 
@@ -75,10 +103,12 @@ if lanzar:
       else:
         estado = "⬆️ Derecha"
 
-      nombre = os.path.splitext(archivo)[0].replace("_", " ").title()
+      nombre = os.path.splitext(archivo).replace("_", " ").title()
       numero_carta = i + idx + 1
 
       with cols[idx]:
         st.image(img, use_container_width=True)
         st.markdown(f"**{numero_carta}. {nombre}**")
         st.caption(estado)
+elif disponibles == 0:
+  st.info("Ya sacaste todas las cartas. Presiona **Barajar Mazo** para reiniciar.")
