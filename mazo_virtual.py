@@ -103,7 +103,8 @@ if st.session_state.mesa:
       else:
         estado = "⬆️ Derecha"
 
-      nombre = os.path.splitext(archivo).replace("_", " ").title()
+      # Corregido con [0] para extraer solo el nombre sin la extensión
+      nombre = os.path.splitext(archivo)[0].replace("_", " ").title()
       numero_carta = i + idx + 1
 
       with cols[idx]:
